@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Swagelok Tube Bending Calculator — v2</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex items-center justify-center p-4">
+  <main class="w-full max-w-xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
+    <!-- Header -->
+    <header class="bg-slate-900 border-b border-slate-800 px-6 py-5 flex items-center justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">Swagelok Tube Calculator</h1>
+        </div>
+        <p class="text-xs sm:text-sm text-slate-400 mt-0.5">v2 — Multi-Bend Mark Layout</p>
+      </div>
+      <!-- Unit Toggle -->
+      <div class="inline-flex rounded-lg bg-slate-800 p-1 border border-slate-700" role="group" aria-label="Unit system">
+        <button id="btn-imperial" type="button" class="px-3 py-1.5 text-xs font-semibold rounded-md bg-amber-500 text-slate-950 transition">
+          Inches
+        </button>
+        <button id="btn-metric" type="button" class="px-3 py-1.5 text-xs font-semibold rounded-md text-slate-300 hover:text-white transition">
+          mm
+        </button>
+      </div>
+    </header>
+
+    <!-- Inputs -->
+    <section class="p-6 space-y-5">
+      <!-- Tube OD Selector -->
+      <div>
+        <label for="tube-od" class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+          1. Tube OD (Swagelok Hand Bender)
+        </label>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <select id="tube-od" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+            <!-- Populated by JS based on unit -->
+          </select>
+          <div class="bg-slate-800/60 border border-slate-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between">
+            <span class="text-xs text-slate-400">Bend Radius (R)</span>
+            <span id="radius-display" class="text-sm font-semibold text-amber-400">9/16&quot; (0.5625&quot;)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dynamic Bends List -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            2. Bends (<span class="unit-label">in</span>)
+          </span>
+          <button id="add-bend-btn" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 transition">
+            <span class="text-sm leading-none font-bold">+</span>
+            <span>Add Bend</span>
+          </button>
+        </div>
+
+        <div id="bends-container" class="space-y-3">
+          <!-- Bend rows rendered by JS -->
+        </div>
+
+        <!-- Final Leg -->
+        <div class="mt-3 bg-slate-800/40 border border-slate-800 rounded-xl p-3.5">
+          <label for="final-leg" class="block text-xs text-slate-400 mb-1">
+            Final Leg (Last Bend to Tube End, <span class="unit-label">in</span>)
+          </label>
+          <input id="final-leg" type="number" min="0" step="0.0625" value="6"
+            class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
+        </div>
+      </div>
+
+      <!-- Results Card -->
+      <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-5 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div>
+            <p class="text-xs text-slate-400">Total Gain Subtracted</p>
+            <p id="total-gain" class="text-xl sm:text-2xl font-bold text-amber-400 mt-0.5">1/4&quot; (0.241&quot;)</p>
+          </div>
+          <div class="text-right">
+            <p class="text-xs text-slate-400">Cut Length Needed</p>
+            <p id="total-length" class="text-xl sm:text-2xl font-bold text-white mt-0.5">9 3/4&quot; (9.759&quot;)</p>
+          </div>
+        </div>
+
+        <!-- Marks List -->
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+            Measure-Bend Marks (From Reference End)
+          </p>
+          <div id="marks-container" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-sm">
+            <!-- Marks rendered by JS -->
+          </div>
+        </div>
+
+        <p class="text-xs text-slate-400 leading-relaxed">
+          Formula: <span class="text-slate-300 font-mono">Pₙ = Pₙ₋₁ + Legₙ − Gainₙ₋₁</span>
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // Swagelok Hand Tube Bender data: Tube OD -> Bend Radius (R)
+    const BENDERS = {
+      imperial: [
+        { label: '1/4" OD (MS-HTB-4T)', radius: 9 / 16, radiusText: '9/16"' },
+        { label: '5/16" OD (MS-HTB-5T)', radius: 15 / 16, radiusText: '15/16"' },
+        { label: '3/8" OD (MS-HTB-6T)', radius: 15 / 16, radiusText: '15/16"' },
+        { label: '1/2" OD (MS-HTB-8T)', radius: 1.5, radiusText: '1 1/2"' }
+      ],
+      metric: [
+        { label: '6 mm OD (MS-HTB-6M)', radius: 15, radiusText: '15 mm' },
+        { label: '8 mm OD (MS-HTB-8M)', radius: 24, radiusText: '24 mm' },
+        { label: '10 mm OD (MS-HTB-10M)', radius: 24, radiusText: '24 mm' },
+        { label: '12 mm OD (MS-HTB-12M)', radius: 38, radiusText: '38 mm' }
+      ]
+    };
+
+    let currentUnit = 'imperial';
+    // Start with 1 bend; user clicks "+ Add Bend" to add more
+    let bends = [{ id: 1, leg: 4, angle: 90 }];
+    let nextBendId = 2;
+
+    const btnImperial = document.getElementById('btn-imperial');
+    const btnMetric = document.getElementById('btn-metric');
+    const tubeOdSelect = document.getElementById('tube-od');
+    const radiusDisplay = document.getElementById('radius-display');
+    const bendsContainer = document.getElementById('bends-container');
+    const addBendBtn = document.getElementById('add-bend-btn');
+    const finalLegInput = document.getElementById('final-leg');
+    const unitLabels = document.querySelectorAll('.unit-label');
+    const totalGainEl = document.getElementById('total-gain');
+    const totalLengthEl = document.getElementById('total-length');
+    const marksContainer = document.getElementById('marks-container');
+
+    function gcd(a, b) {
+      return b === 0 ? a : gcd(b, a % b);
+    }
+
+    function formatInches(val) {
+      if (!isFinite(val) || val < 0) return '0"';
+      const whole = Math.floor(val);
+      let thirtySeconds = Math.round((val - whole) * 32);
+      let finalWhole = whole;
+      if (thirtySeconds === 32) {
+        finalWhole += 1;
+        thirtySeconds = 0;
+      }
+      let fracStr = '';
+      if (thirtySeconds > 0) {
+        const d = gcd(thirtySeconds, 32);
+        fracStr = `${thirtySeconds / d}/${32 / d}`;
+      }
+      const mixed = finalWhole > 0 && fracStr
+        ? `${finalWhole} ${fracStr}"`
+        : finalWhole > 0
+          ? `${finalWhole}"`
+          : fracStr
+            ? `${fracStr}"`
+            : '0"';
+      return `${mixed} (${val.toFixed(3)}")`;
+    }
+
+    function formatValue(val) {
+      if (currentUnit === 'imperial') {
+        return formatInches(val);
+      }
+      return `${val.toFixed(1)} mm`;
+    }
+
+    function populateBenders() {
+      const list = BENDERS[currentUnit];
+      tubeOdSelect.innerHTML = '';
+      list.forEach((item, idx) => {
+        const opt = document.createElement('option');
+        opt.value = idx;
+        opt.textContent = item.label;
+        tubeOdSelect.appendChild(opt);
+      });
+    }
+
+    function renderBends() {
+      const stepVal = currentUnit === 'imperial' ? '0.0625' : '1';
+      bendsContainer.innerHTML = '';
+
+      bends.forEach((bend, index) => {
+        const card = document.createElement('div');
+        card.className = 'bg-slate-800/60 border border-slate-700/80 rounded-xl p-3.5 space-y-2.5';
+
+        const header = document.createElement('div');
+        header.className = 'flex items-center justify-between';
+
+        const title = document.createElement('span');
+        title.className = 'text-xs font-semibold text-amber-400';
+        title.textContent = `Bend ${index + 1}`;
+        header.appendChild(title);
+
+        if (bends.length > 1) {
+          const removeBtn = document.createElement('button');
+          removeBtn.type = 'button';
+          removeBtn.className = 'text-xs text-slate-400 hover:text-rose-400 px-1.5 py-0.5 rounded transition';
+          removeBtn.textContent = '× Remove';
+          removeBtn.addEventListener('click', () => {
+            bends = bends.filter((b) => b.id !== bend.id);
+            renderBends();
+            calculate();
+          });
+          header.appendChild(removeBtn);
+        }
+
+        const grid = document.createElement('div');
+        grid.className = 'grid grid-cols-1 sm:grid-cols-2 gap-3';
+
+        // Leg input
+        const legWrap = document.createElement('div');
+        const legLabel = document.createElement('label');
+        legLabel.className = 'block text-xs text-slate-400 mb-1';
+        legLabel.textContent = index === 0 ? 'Leg 1 (Ref to Bend 1)' : `Leg ${index + 1} (From Bend ${index})`;
+        const legInput = document.createElement('input');
+        legInput.type = 'number';
+        legInput.min = '0';
+        legInput.step = stepVal;
+        legInput.value = bend.leg;
+        legInput.className = 'w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-500';
+        legInput.addEventListener('input', (e) => {
+          bend.leg = Math.max(0, parseFloat(e.target.value) || 0);
+          calculate();
+        });
+        legWrap.appendChild(legLabel);
+        legWrap.appendChild(legInput);
+
+        // Angle input + quick presets
+        const angleWrap = document.createElement('div');
+        const angleTop = document.createElement('div');
+        angleTop.className = 'flex items-center justify-between mb-1';
+        const angleLabel = document.createElement('label');
+        angleLabel.className = 'text-xs text-slate-400';
+        angleLabel.textContent = 'Angle (°)';
+        angleTop.appendChild(angleLabel);
+
+        const presets = document.createElement('div');
+        presets.className = 'flex gap-1';
+        [30, 45, 90].forEach((deg) => {
+          const pBtn = document.createElement('button');
+          pBtn.type = 'button';
+          pBtn.textContent = `${deg}°`;
+          pBtn.className = Number(bend.angle) === deg
+            ? 'px-1.5 py-0.5 text-[11px] font-medium rounded bg-amber-500/20 text-amber-300 border border-amber-500/40'
+            : 'px-1.5 py-0.5 text-[11px] font-medium rounded bg-slate-900 text-slate-400 border border-slate-700 hover:text-white';
+          pBtn.addEventListener('click', () => {
+            bend.angle = deg;
+            renderBends();
+            calculate();
+          });
+          presets.appendChild(pBtn);
+        });
+        angleTop.appendChild(presets);
+
+        const angleInput = document.createElement('input');
+        angleInput.type = 'number';
+        angleInput.min = '1';
+        angleInput.max = '180';
+        angleInput.step = '1';
+        angleInput.value = bend.angle;
+        angleInput.className = 'w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-500';
+        angleInput.addEventListener('input', (e) => {
+          let val = parseFloat(e.target.value);
+          if (!isFinite(val) || val < 1) val = 1;
+          if (val > 180) val = 180;
+          bend.angle = val;
+          calculate();
+        });
+
+        angleWrap.appendChild(angleTop);
+        angleWrap.appendChild(angleInput);
+
+        grid.appendChild(legWrap);
+        grid.appendChild(angleWrap);
+
+        card.appendChild(header);
+        card.appendChild(grid);
+        bendsContainer.appendChild(card);
+      });
+    }
+
+    function setUnit(unit) {
+      currentUnit = unit;
+      const isImp = unit === 'imperial';
+
+      btnImperial.className = isImp
+        ? 'px-3 py-1.5 text-xs font-semibold rounded-md bg-amber-500 text-slate-950 transition'
+        : 'px-3 py-1.5 text-xs font-semibold rounded-md text-slate-300 hover:text-white transition';
+
+      btnMetric.className = !isImp
+        ? 'px-3 py-1.5 text-xs font-semibold rounded-md bg-amber-500 text-slate-950 transition'
+        : 'px-3 py-1.5 text-xs font-semibold rounded-md text-slate-300 hover:text-white transition';
+
+      unitLabels.forEach((el) => {
+        el.textContent = isImp ? 'in' : 'mm';
+      });
+
+      finalLegInput.step = isImp ? '0.0625' : '1';
+      if (isImp) {
+        bends = bends.map((b, i) => ({ ...b, leg: i === 0 ? 4 : 5 }));
+        finalLegInput.value = '6';
+      } else {
+        bends = bends.map((b, i) => ({ ...b, leg: i === 0 ? 100 : 125 }));
+        finalLegInput.value = '150';
+      }
+
+      populateBenders();
+      renderBends();
+      calculate();
+    }
+
+    function calculate() {
+      const idx = Number(tubeOdSelect.value) || 0;
+      const bender = BENDERS[currentUnit][idx] || BENDERS[currentUnit][0];
+      const R = bender.radius;
+
+      radiusDisplay.textContent = currentUnit === 'imperial'
+        ? `${bender.radiusText} (${R.toFixed(4)}")`
+        : `${R} mm`;
+
+      let prevMark = 0;
+      let prevGain = 0;
+      let totalGain = 0;
+      const marks = [];
+
+      bends.forEach((bend, i) => {
+        const thetaRad = (bend.angle * Math.PI) / 180;
+        const gain = (2 * Math.tan(thetaRad / 2) - thetaRad) * R;
+        const markPos = i === 0 ? bend.leg : Math.max(0, prevMark + bend.leg - prevGain);
+
+        marks.push({
+          label: `Mark ${i + 1} (P${i + 1})`,
+          pos: markPos,
+          gainText: formatValue(gain),
+          subNote: i === 0 ? 'From ref end' : `− ${formatValue(prevGain)} gain`
+        });
+
+        prevMark = markPos;
+        prevGain = gain;
+        totalGain += gain;
+      });
+
+      const finalLeg = Math.max(0, parseFloat(finalLegInput.value) || 0);
+      const cutLength = Math.max(0, prevMark + finalLeg - prevGain);
+
+      totalGainEl.textContent = formatValue(totalGain);
+      totalLengthEl.textContent = formatValue(cutLength);
+
+      marksContainer.innerHTML = '';
+      marks.forEach((m) => {
+        const box = document.createElement('div');
+        box.className = 'bg-slate-900 rounded-lg p-3 border border-slate-800';
+        box.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-slate-400">${m.label}</span>
+            <span class="text-[11px] text-slate-500">${m.subNote}</span>
+          </div>
+          <p class="font-semibold text-white mt-0.5">${formatValue(m.pos)}</p>
+        `;
+        marksContainer.appendChild(box);
+      });
+
+      const endBox = document.createElement('div');
+      endBox.className = 'bg-slate-900 rounded-lg p-3 border border-emerald-500/30';
+      endBox.innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-slate-400">Cut / End Mark</span>
+          <span class="text-[11px] text-emerald-400">− ${formatValue(prevGain)} gain</span>
+        </div>
+        <p class="font-semibold text-emerald-400 mt-0.5">${formatValue(cutLength)}</p>
+      `;
+      marksContainer.appendChild(endBox);
+    }
+
+    // Event Listeners
+    btnImperial.addEventListener('click', () => setUnit('imperial'));
+    btnMetric.addEventListener('click', () => setUnit('metric'));
+    tubeOdSelect.addEventListener('change', calculate);
+    finalLegInput.addEventListener('input', calculate);
+
+    addBendBtn.addEventListener('click', () => {
+      const defaultLeg = currentUnit === 'imperial' ? 5 : 125;
+      bends.push({ id: nextBendId++, leg: defaultLeg, angle: 90 });
+      renderBends();
+      calculate();
+    });
+
+    // Initialize on load
+    populateBenders();
+    renderBends();
+    calculate();
+  </script>
+</body>
+</html>
